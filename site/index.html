@@ -48,6 +48,7 @@ details{left:0;right:auto;top:0;text-align:left;padding:12px}
 details[open]{width:300px;height:100dvh;max-height:100dvh;box-sizing:border-box;border-right:1px solid #366;overflow:auto;z-index:4}
 details input:not([type]),details input[type=password],details textarea{width:100%;box-sizing:border-box;margin:8px 0}
 h3{margin:16px 0 4px}
+.item::after{content:attr(data-state);display:block;margin-bottom:8px}
 #support{left:auto;right:12px}
 .glitch .eye{background:#b6f;border-radius:0;animation:gl .15s infinite}
 @keyframes gl{50%{transform:translateX(8px) skewX(12deg)}}
@@ -77,13 +78,14 @@ h3{margin:16px 0 4px}
 <div id="panel" hidden><div><button id="copy">Copy code</button> <button id="shut">Close</button></div><iframe id="game" sandbox="allow-scripts" title="Your game"></iframe><pre id="code"></pre></div>
 <div id="ask" hidden><p>Start focus mode? I cannot close your apps or tabs on a phone. I can fill the screen, keep it on, and call you back to studying.</p><button id="yes">Yes</button> <button id="no">No</button></div>
 <a id="support" target="_blank" rel="noopener" hidden>Support me</a>
-<div id="status">Version 12. Mic not started.</div>
+<div id="status">Version 14. Mic not started.</div>
 <details><summary>☰ Menu</summary>
 <h3>Feature Shop</h3>
 <div class="item" data-i="memory">Unlimited Memory Brain, $3.99 </div>
 <div class="item" data-i="emotes">Rare Emote Pack, $2.99 </div>
 <div class="item" data-i="acc">Neon Aura Pack, $2.99 </div>
 <p>Study Lock and VIP Pass: coming soon.</p>
+<button id="relock">Lock shop again on this device</button>
 <h3>License key</h3>
 <input id="license" placeholder="Paste your key"><button id="redeem">Unlock</button>
 <div id="shopmsg"></div>
@@ -202,7 +204,7 @@ async function command(text) {
   const me = text.match(/\bmy name is ([\p{L}'-]+(?: (?!and\b)[\p{L}'-]+)?)/iu);
   if (me && !/\bwhat\b/.test(t)) { memory.name = me[1]; keep(); setMood('happy'); return say(`Nice to meet you, ${memory.name}. I will remember that.`); }
   if (/what('s| is) my name|do you (know|remember) my name/.test(t)) return say(memory.name ? `Your name is ${memory.name}.` : 'You have not told me your name yet.');
-  const fact = text.match(/^(?:please )?remember (?:that )?(.+)/i);
+  const fact = text.match(/^(?:(?:can|could|will) you )?(?:please )?remember (?:that )?(.+)/i);
   if (fact) { return say(addFact(fact[1]) ? 'Okay, I will remember that.' : 'My three free memory slots are full.'); }
   if (/forget (everything|me|my name)/.test(t)) { forget(); return say('Done. I forgot it.'); }
   if (!$('panel').hidden && /(close|exit|stop).*(game|code|window|panel)/.test(t)) { closePanel(); return say('Closed.'); }
@@ -227,7 +229,7 @@ async function command(text) {
   history = history.slice(-7);
   try {
     const body = JSON.stringify({
-      systemInstruction: { parts: [{ text: 'You are ' + $('name').value + ', a cheerful personal assistant who helps with anything: study, coding, games, writing, planning and daily questions. Reply as JSON {"say": string, "mood": "happy|sad|angry|love|surprised|blush|smug|annoyed|cry|wink|dizzy|excited|none", "code": string}. say is spoken aloud: answer directly in 1 or 2 short sentences. code is empty unless asked for a game, app or program; for a game or app give one complete self-contained HTML file with keyboard and mouse controls. When quizzing, ask one question at a time. Also return "remember": a short new lasting fact about the user, or an empty string. What you know about the user: ' + JSON.stringify(memory) }] },
+      systemInstruction: { parts: [{ text: 'You are ' + $('name').value + ', a cheerful personal assistant who helps with anything: study, coding, games, writing, planning and daily questions. Reply as JSON {"say": string, "mood": "happy|sad|angry|love|surprised|blush|smug|annoyed|cry|wink|dizzy|excited|none", "code": string}. say is spoken aloud: answer directly in 1 or 2 short sentences. code is empty unless asked for a game, app or program; for a game or app give one complete self-contained HTML file with keyboard and mouse controls. When quizzing, ask one question at a time. Also return "remember": a short new lasting fact about the user, or an empty string. What you know about the user: ' + JSON.stringify(known()) }] },
       contents: history,
       generationConfig: { responseMimeType: 'application/json' }
     });
@@ -250,7 +252,7 @@ async function command(text) {
 // Ask one model. If it is slow or fails, also ask a second and use whichever answers
 function askAI(body) {
   if (!$('key').value) return fetch('/.netlify/functions/chat', {
-    method: 'POST', body: JSON.stringify({ contents: history, about: JSON.stringify(memory) }), signal: AbortSignal.timeout(10000)
+    method: 'POST', body: JSON.stringify({ contents: history, about: JSON.stringify(known()) }), signal: AbortSignal.timeout(10000)
   }).then(r => { if (!r.ok) throw Object.assign(new Error('chat'), { status: r.status }); return r.text(); });
   const big = /\b(make|build|create|code|game)\b/i.test(history.at(-1).parts[0].text);
   const models = big ? ['gemini-flash-latest', 'gemini-3.5-flash-lite'] : ['gemini-3.5-flash-lite', 'gemini-flash-latest'];
@@ -292,7 +294,7 @@ if (SR) {
     if (r.isFinal) command(r[0].transcript); };
   rec.onerror = e => { if (e.error === 'network') $('say').textContent = 'I cannot reach the speech service. Check your internet, and use Chrome or Edge.'; if (e.error === 'audio-capture') $('say').textContent = 'I cannot find a microphone.'; if (e.error === 'not-allowed') { listening = false; $('say').textContent = 'The microphone is blocked. Click the icon beside the web address, set Microphone to Allow, then reload.'; } };
   const steps = [];
-  const note = x => { if (steps.at(-1) !== x) steps.push(x); $('status').textContent = 'Version 12: ' + steps.slice(-5).join(' > '); };
+  const note = x => { if (steps.at(-1) !== x) steps.push(x); $('status').textContent = 'Version 14: ' + steps.slice(-5).join(' > '); };
   rec.onstart = () => note('started');
   rec.onaudiostart = () => note('mic on');
   rec.onsoundstart = () => note('sound heard');
@@ -319,8 +321,17 @@ const SHOP = { memory: '', emotes: '', acc: '' };
 let owned = [], trial = [];
 try { owned = JSON.parse(localStorage.getItem('owned')) || []; } catch {}
 function has(i) { return owned.includes(i) || trial.includes(i); }
-function vault() { $('vault').textContent = [memory.name && 'Name: ' + memory.name, ...memory.facts].filter(Boolean).join(' · ') || 'Nothing saved yet.'; }
-const skin = () => document.body.classList.toggle('acc', has('acc'));
+function known() { return { name: memory.name, facts: has('memory') ? memory.facts : memory.facts.slice(0, 3) }; }
+function vault() {
+  const k = known();
+  $('vault').textContent = (has('memory') ? 'Unlimited. ' : k.facts.length + ' of 3 free slots used. ') + [k.name && 'Name: ' + k.name, ...k.facts].filter(Boolean).join(' · ');
+}
+const skin = () => {
+  vault();
+  document.body.classList.toggle('acc', has('acc'));
+  document.querySelectorAll('.item').forEach(el => el.dataset.state = owned.includes(el.dataset.i) ? ' ✅ Unlocked on this device' : ' 🔒 Locked');
+};
+$('relock').onclick = () => { owned = []; trial = []; try { localStorage.removeItem('owned'); } catch {} skin(); $('shopmsg').textContent = 'Locked again.'; };
 async function redeem(key) {
   try {
     const { items } = await (await fetch('/.netlify/functions/unlock', { method: 'POST', body: JSON.stringify({ key }) })).json();
