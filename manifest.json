@@ -1,0 +1,26 @@
+{
+  "manifest_version": 3,
+  "name": "DeskBot tab blocker",
+  "version": "4.0",
+  "permissions": [
+    "tabs",
+    "storage"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://deskbotaiassistant.netlify.app/*"
+      ],
+      "js": [
+        "content.js"
+      ]
+    }
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "DeskBot"
+  }
+}
