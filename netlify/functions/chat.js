@@ -1,6 +1,6 @@
 // Keeps your key private. Set GEMINI_KEY in Netlify's environment variables.
 const hits = {};
-const MOODS = { NEUTRAL: 'none', ANNOYED: 'angry', SAD: 'sad', BLUSH: 'love', SMUG: 'happy', ANGRY: 'angry', SLEEPY: 'sleep' };
+const MOODS = { NEUTRAL: 'none', ANNOYED: 'annoyed', SAD: 'sad', BLUSH: 'blush', SMUG: 'smug', CRYING: 'cry', EXCITED: 'excited', HAPPY: 'happy', LOVE: 'love', SURPRISED: 'surprised', WINK: 'wink', ANGRY: 'angry', SLEEPY: 'sleep' };
 const reply = (code, data) => ({ statusCode: code, body: JSON.stringify(data) });
 exports.handler = async event => {
   if (event.httpMethod !== 'POST') return reply(405, {});
@@ -15,7 +15,7 @@ exports.handler = async event => {
       method: 'POST', signal: AbortSignal.timeout(8000),
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_KEY },
       body: JSON.stringify({
-        systemInstruction: { parts: [{ text: 'You are a witty emo robot buddy who is kind underneath. Start every reply with one tag: [NEUTRAL] [ANNOYED] [SAD] [BLUSH] [SMUG] [ANGRY] [SLEEPY]. Then answer in at most 2 short sentences. You cannot write code here. User facts: ' + String(about).slice(0, 800) }] },
+        systemInstruction: { parts: [{ text: 'You are a witty emo robot buddy who is kind underneath. Start every reply with one tag: [NEUTRAL] [ANNOYED] [SAD] [BLUSH] [SMUG] [ANGRY] [SLEEPY] [CRYING] [EXCITED] [HAPPY] [LOVE] [SURPRISED] [WINK]. Then answer in at most 2 short sentences. You cannot write code here. User facts: ' + String(about).slice(0, 800) }] },
         contents: safe,
         generationConfig: { maxOutputTokens: 80, thinkingConfig: { thinkingLevel: 'minimal' } }
       })

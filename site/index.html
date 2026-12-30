@@ -56,6 +56,17 @@ h3{margin:16px 0 4px}
 .acc .eye{box-shadow:0 0 50px var(--c)}
 .acc #face{border-top:12px solid #a4f;border-radius:50% 50% 0 0;padding:30px 30px 0}
 #face{transition:translate .2s}
+.blush .eye{height:45%;border-radius:100% 100% 30% 30%;background:#ff9ec4}
+.smug .eye{height:40%;border-radius:0 0 60% 60%}
+.annoyed .eye{height:30%;border-radius:0 0 30% 30%;background:#ffc14d}
+.cry .eye{height:55%;background:#5aa8ff;box-shadow:0 60px 0 -55px #5aa8ff,0 110px 0 -60px #5aa8ff}
+.wink .eye+.eye{height:8%}
+.dizzy .eye{border-radius:50%;border:14px dashed var(--c);background:none;box-sizing:border-box;animation:spin 1s linear infinite}
+@keyframes spin{to{rotate:360deg}}
+.excited .eye{border-radius:50%;animation:hop .3s infinite alternate}
+@keyframes hop{to{translate:0 -18px}}
+.angry~#mouth{border-color:#ff7a6b}
+#face{touch-action:none;user-select:none;cursor:pointer}
 </style>
 </head>
 <body>
@@ -66,11 +77,11 @@ h3{margin:16px 0 4px}
 <div id="panel" hidden><div><button id="copy">Copy code</button> <button id="shut">Close</button></div><iframe id="game" sandbox="allow-scripts" title="Your game"></iframe><pre id="code"></pre></div>
 <div id="ask" hidden><p>Start focus mode? I cannot close your apps or tabs on a phone. I can fill the screen, keep it on, and call you back to studying.</p><button id="yes">Yes</button> <button id="no">No</button></div>
 <a id="support" target="_blank" rel="noopener" hidden>Support me</a>
-<div id="status">Version 11. Mic not started.</div>
+<div id="status">Version 12. Mic not started.</div>
 <details><summary>☰ Menu</summary>
 <h3>Feature Shop</h3>
 <div class="item" data-i="memory">Unlimited Memory Brain, $3.99 </div>
-<div class="item" data-i="emotes">Emote and Touch Pack, $2.99 </div>
+<div class="item" data-i="emotes">Rare Emote Pack, $2.99 </div>
 <div class="item" data-i="acc">Neon Aura Pack, $2.99 </div>
 <p>Study Lock and VIP Pass: coming soon.</p>
 <h3>License key</h3>
@@ -90,7 +101,7 @@ h3{margin:16px 0 4px}
 </details>
 <script>
 const $ = id => document.getElementById(id);
-let mood = '', busy = '', listening = false, speaking = false, end = 0, rec, history = [];
+let armed = false, mood = '', busy = '', listening = false, speaking = false, end = 0, rec, history = [];
 const SUPPORT = '';   // put your payment or contact link between the quotes
 if (SUPPORT) { $('support').href = SUPPORT; $('support').hidden = false; }
 const colour = () => document.documentElement.style.setProperty('--c', $('color').value);
@@ -102,10 +113,11 @@ for (const id of saved) {
 }
 colour();
 const face = c => $('face').className = c;
-const show = () => face(busy || mood);
+const show = () => face((mood + ' ' + (mood && busy === 'listen' ? '' : busy)).trim());
+let fade;
 function setMood(m) {
-  mood = m; show();
-  if (m && m !== 'sleep') setTimeout(() => { if (mood === m) { mood = ''; show(); } }, 6000);
+  mood = m; show(); clearTimeout(fade);
+  if (m && m !== 'sleep') fade = setTimeout(() => { mood = ''; show(); }, 8000);
 }
 setInterval(() => { if (!busy && !mood) { face('blink'); setTimeout(show, 150); } }, 4000);
 
@@ -123,7 +135,7 @@ function say(text) {
   busy = 'speak'; show();
   const u = new SpeechSynthesisUtterance(text);
   let finished = false;
-  const done = () => { if (finished) return; finished = true; clearTimeout(guard); speaking = false; busy = ''; show(); listen(); };
+  const done = () => { if (finished) return; finished = true; clearTimeout(guard); speaking = false; busy = ''; if (mood) setMood(mood); show(); listen(); if (armed) { armed = false; blocker('arm'); } };
   const guard = setTimeout(done, 3000 + text.length * 100);   // in case the browser never says it finished
   u.onend = u.onerror = done;
   u.rate = +$('rate').value;
@@ -149,7 +161,7 @@ function endFocus() {
 }
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) return;
-  if (focusing && end) { keepAwake(); setMood('sad'); say('Welcome back. Let us keep studying.'); }
+  if (focusing && end) { keepAwake(); setMood('angry'); say('Welcome back. Let us keep studying.'); }
   else listen();
 });
 function stopTimer() { endFocus(); end = 0; $('timer').textContent = ''; blocker('stop'); }
@@ -186,6 +198,7 @@ $('copy').onclick = () => navigator.clipboard.writeText($('code').textContent);
 
 async function command(text) {
   let t = text.toLowerCase();
+  if (end && /(for|is) (my )?(study|studying)\b/.test(t)) return blocker('allow');
   const me = text.match(/\bmy name is ([\p{L}'-]+(?: (?!and\b)[\p{L}'-]+)?)/iu);
   if (me && !/\bwhat\b/.test(t)) { memory.name = me[1]; keep(); setMood('happy'); return say(`Nice to meet you, ${memory.name}. I will remember that.`); }
   if (/what('s| is) my name|do you (know|remember) my name/.test(t)) return say(memory.name ? `Your name is ${memory.name}.` : 'You have not told me your name yet.');
@@ -214,7 +227,7 @@ async function command(text) {
   history = history.slice(-7);
   try {
     const body = JSON.stringify({
-      systemInstruction: { parts: [{ text: 'You are ' + $('name').value + ', a cheerful personal assistant who helps with anything: study, coding, games, writing, planning and daily questions. Reply as JSON {"say": string, "mood": "happy|sad|angry|love|surprised|none", "code": string}. say is spoken aloud: answer directly in 1 or 2 short sentences. code is empty unless asked for a game, app or program; for a game or app give one complete self-contained HTML file with keyboard and mouse controls. When quizzing, ask one question at a time. Also return "remember": a short new lasting fact about the user, or an empty string. What you know about the user: ' + JSON.stringify(memory) }] },
+      systemInstruction: { parts: [{ text: 'You are ' + $('name').value + ', a cheerful personal assistant who helps with anything: study, coding, games, writing, planning and daily questions. Reply as JSON {"say": string, "mood": "happy|sad|angry|love|surprised|blush|smug|annoyed|cry|wink|dizzy|excited|none", "code": string}. say is spoken aloud: answer directly in 1 or 2 short sentences. code is empty unless asked for a game, app or program; for a game or app give one complete self-contained HTML file with keyboard and mouse controls. When quizzing, ask one question at a time. Also return "remember": a short new lasting fact about the user, or an empty string. What you know about the user: ' + JSON.stringify(memory) }] },
       contents: history,
       generationConfig: { responseMimeType: 'application/json' }
     });
@@ -279,7 +292,7 @@ if (SR) {
     if (r.isFinal) command(r[0].transcript); };
   rec.onerror = e => { if (e.error === 'network') $('say').textContent = 'I cannot reach the speech service. Check your internet, and use Chrome or Edge.'; if (e.error === 'audio-capture') $('say').textContent = 'I cannot find a microphone.'; if (e.error === 'not-allowed') { listening = false; $('say').textContent = 'The microphone is blocked. Click the icon beside the web address, set Microphone to Allow, then reload.'; } };
   const steps = [];
-  const note = x => { if (steps.at(-1) !== x) steps.push(x); $('status').textContent = 'Version 11: ' + steps.slice(-5).join(' > '); };
+  const note = x => { if (steps.at(-1) !== x) steps.push(x); $('status').textContent = 'Version 12: ' + steps.slice(-5).join(' > '); };
   rec.onstart = () => note('started');
   rec.onaudiostart = () => note('mic on');
   rec.onsoundstart = () => note('sound heard');
@@ -332,17 +345,45 @@ document.querySelectorAll('.item').forEach(el => {
 vault(); skin();
 
 // Touch reactions (emote pack), eye following and sleepiness
-const LINES = { poke: ['Stop poking me.', 'Do that again and I sulk.', 'Ow. My feelings.'], tickle: ['Hehe, stop it!', 'I am not laughing. Hehe.'], pat: ['Fine. That is nice.', 'Do not tell anyone I liked that.'] };
-let last = 0, moved = 0, idle;
-function react(kind, look) {
-  if (!has('emotes') || speaking || Date.now() - last < 4000) return;
-  last = Date.now(); setMood(look); say(LINES[kind][Math.floor(Math.random() * LINES[kind].length)]);
+const LINES = {
+  poke: ['Stop poking me.', 'Do that again and I sulk.', 'Ow. My feelings.', 'Personal space, please.'],
+  tickle: ['Hehe, stop it!', 'I am not laughing. Hehe.', 'That tickles so much!', 'No more, I am dizzy!'],
+  pat: ['Fine. That is nice.', 'Do not tell anyone I liked that.', 'Okay, maybe one more.', 'You are making me blush.']
+};
+const FREE = { poke: ['annoyed', 'angry', 'cry'], tickle: ['excited', 'dizzy', 'wink'], pat: ['blush', 'happy'] };
+const RARE = { poke: ['evil'], tickle: ['glitch'], pat: ['love'] };
+const pick = a => a[Math.floor(Math.random() * a.length)];
+let idle, last = 0, taps = [], path = 0, since = 0, hold, px = 0, py = 0, down = false;
+function react(kind) {
+  clearTimeout(hold);
+  if (speaking || Date.now() - last < 2500) return;
+  last = Date.now(); setMood(pick(has('emotes') ? [...FREE[kind], ...RARE[kind]] : FREE[kind])); say(pick(LINES[kind]));
 }
-$('face').onclick = e => { if (e.detail >= 3) react('poke', 'evil'); };
-let hover;
-$('face').onmouseenter = () => { hover = setTimeout(() => react('pat', 'love'), 1500); };
-$('face').onmouseleave = () => { clearTimeout(hover); moved = 0; };
-$('face').onmousemove = e => { moved += Math.abs(e.movementX); if (moved > 1500) { moved = 0; react('tickle', 'glitch'); } };
+const f = $('face');
+f.onpointerenter = f.onpointerdown = e => {
+  px = e.clientX; py = e.clientY; path = 0; since = Date.now(); down = e.type === 'pointerdown';
+  clearTimeout(hold); hold = setTimeout(() => react('pat'), 1300);
+};
+f.onpointermove = e => {
+  if (Date.now() - since > 1200) { path = 0; since = Date.now(); }
+  path += Math.abs(e.clientX - px) + Math.abs(e.clientY - py); px = e.clientX; py = e.clientY;
+  if (path > 800) { path = 0; react('tickle'); }
+};
+f.onpointerup = () => {
+  clearTimeout(hold);
+  taps = [...taps.filter(t => Date.now() - t < 1500), Date.now()];
+  if (taps.length >= 3) { taps = []; react('poke'); }
+};
+f.onpointerleave = f.onpointercancel = () => clearTimeout(hold);
+
+// The extension reports distracting tabs
+window.addEventListener('message', e => {
+  if (e.source !== window || !e.data?.fromBlocker) return;
+  const { event, host } = e.data;
+  if (event === 'warn') { setMood('angry'); armed = true; say(`${host}? Say it is for studying, or I close it in five seconds.`); }
+  if (event === 'closed') { setMood(pick(['angry', 'annoyed'])); say(`I closed ${host}. Back to work.`); }
+  if (event === 'allowed') { setMood('smug'); say('Fine. Studying only. I am watching.'); }
+});
 function awake() {
   clearTimeout(idle); if (mood === 'sleep') { mood = ''; show(); }
   idle = setTimeout(() => setMood('sleep'), 180000);

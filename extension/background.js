@@ -1,4 +1,4 @@
-const HOME = "https://desktopasistant.netlify.app/";
+const HOME = "https://deskbotaiassistant.netlify.app/";
 const isHome = url => (url || "").startsWith(HOME);
 const blocked = (url, sites) => {
   if (isHome(url)) return false;               // DeskBot never closes itself
@@ -15,8 +15,30 @@ async function sweep(sites, keep) {
     if (tab.id !== keep && blocked(tab.url, sites)) chrome.tabs.remove(tab.id);
 }
 
+let pending = null, timer;
+const allowed = new Set();
+async function tell(event, host) {
+  for (const t of await chrome.tabs.query({}))
+    if (isHome(t.url)) chrome.tabs.sendMessage(t.id, { fromBlocker: true, event, host });
+}
+function countdown(ms) {
+  clearTimeout(timer);
+  timer = setTimeout(async () => {
+    const p = pending; pending = null;
+    if (!p) return;
+    const tab = (await chrome.tabs.query({})).find(t => t.id === p.id);
+    if (tab && blocked(tab.url, p.sites)) { chrome.tabs.remove(p.id); tell("closed", p.host); }
+  }, ms);
+}
+
 chrome.runtime.onMessage.addListener((m, sender) => {
-  if (m.action === "stop") return void stop();
+  if (m.action === "stop") { pending = null; allowed.clear(); return void stop(); }
+  if (m.action === "arm") return void (pending && countdown(5000));
+  if (m.action === "allow") {
+    if (!pending) return;
+    clearTimeout(timer); allowed.add(pending.id); tell("allowed", pending.host); pending = null; return;
+  }
+  if (m.action === "focus") allowed.clear();
   if (m.action === "focus") chrome.storage.local.set({ until: m.until, sites: m.sites });
   sweep(m.sites, sender.tab.id);
 });
@@ -26,7 +48,12 @@ chrome.tabs.onUpdated.addListener(async (id, change, tab) => {
   if (change.status === "loading" && isHome(tab.url)) return void stop();
   if (!change.url) return;
   const { until = 0, sites = [] } = await chrome.storage.local.get(["until", "sites"]);
-  if (Date.now() >= until || !blocked(change.url, sites)) return;
-  if (await botOpen()) chrome.tabs.remove(id);
+  if (Date.now() >= until || !blocked(change.url, sites) || allowed.has(id)) return;
+  if (await botOpen()) {
+    if (pending) return void (pending.id !== id && chrome.tabs.remove(id));
+    pending = { id, host: new URL(change.url).hostname.replace("www.", ""), sites };
+    tell("warn", pending.host);
+    countdown(12000);                          // backup if DeskBot never answers
+  }
   else stop();                                 // DeskBot is closed: stop blocking
 });
