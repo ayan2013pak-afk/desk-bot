@@ -15,7 +15,16 @@ async function sweep(sites, keep) {
     if (tab.id !== keep && blocked(tab.url, sites)) chrome.tabs.remove(tab.id);
 }
 
-let pending = null, timer;
+let pending = null, timer, box = null;
+async function showBox(host) {
+  const w = await chrome.windows.create({ url: "count.html?host=" + encodeURIComponent(host), type: "popup", width: 320, height: 260, focused: true });
+  box = w.id;
+  if (!pending) closeBox();
+}
+function closeBox() {
+  if (box !== null) chrome.windows.remove(box).catch(() => {});
+  box = null;
+}
 const allowed = new Set();
 async function tell(event, host) {
   for (const t of await chrome.tabs.query({}))
@@ -24,7 +33,7 @@ async function tell(event, host) {
 function countdown(ms) {
   clearTimeout(timer);
   timer = setTimeout(async () => {
-    const p = pending; pending = null;
+    const p = pending; pending = null; closeBox();
     if (!p) return;
     const tab = (await chrome.tabs.query({})).find(t => t.id === p.id);
     if (tab && blocked(tab.url, p.sites)) { chrome.tabs.remove(p.id); tell("closed", p.host); }
@@ -32,11 +41,11 @@ function countdown(ms) {
 }
 
 chrome.runtime.onMessage.addListener((m, sender) => {
-  if (m.action === "stop") { pending = null; allowed.clear(); return void stop(); }
-  if (m.action === "arm") return void (pending && countdown(5000));
+  if (m.action === "stop") { pending = null; allowed.clear(); clearTimeout(timer); closeBox(); return void stop(); }
+  if (m.action === "arm") return;           // countdown already started
   if (m.action === "allow") {
     if (!pending) return;
-    clearTimeout(timer); allowed.add(pending.id); tell("allowed", pending.host); pending = null; return;
+    clearTimeout(timer); closeBox(); allowed.add(pending.id); tell("allowed", pending.host); pending = null; return;
   }
   if (m.action === "focus") allowed.clear();
   if (m.action === "focus") chrome.storage.local.set({ until: m.until, sites: m.sites });
@@ -53,7 +62,8 @@ chrome.tabs.onUpdated.addListener(async (id, change, tab) => {
     if (pending) return void (pending.id !== id && chrome.tabs.remove(id));
     pending = { id, host: new URL(change.url).hostname.replace("www.", ""), sites };
     tell("warn", pending.host);
-    countdown(12000);                          // backup if DeskBot never answers
+    countdown(5000);
+    showBox(pending.host);
   }
   else stop();                                 // DeskBot is closed: stop blocking
 });

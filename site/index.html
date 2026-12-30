@@ -380,7 +380,7 @@ f.onpointerleave = f.onpointercancel = () => clearTimeout(hold);
 window.addEventListener('message', e => {
   if (e.source !== window || !e.data?.fromBlocker) return;
   const { event, host } = e.data;
-  if (event === 'warn') { setMood('angry'); armed = true; say(`${host}? Say it is for studying, or I close it in five seconds.`); }
+  if (event === 'warn') { setMood('angry'); armed = true; say(`${host}!`); }
   if (event === 'closed') { setMood(pick(['angry', 'annoyed'])); say(`I closed ${host}. Back to work.`); }
   if (event === 'allowed') { setMood('smug'); say('Fine. Studying only. I am watching.'); }
 });
