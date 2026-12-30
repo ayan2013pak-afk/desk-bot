@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DeskBot: free voice AI study buddy with an emo robot face</title>
+<meta name="description" content="Talk to DeskBot, a free emo robot study buddy in your browser. Voice chat, focus timer, memory and animated expressions.">
+<style>
+:root{--c:#6ff0e0}
+details label{display:block;margin:8px}
+#support{position:fixed;top:12px;left:12px;color:var(--c)}
+@import url('https://fonts.googleapis.com/css2?family=Baloo+2:wght@500&display=swap');
+body{margin:0;height:100vh;background:#000;color:#cfe;font:18px 'Baloo 2',sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;text-align:center}
+#face{display:flex;gap:9vw;height:26vw;max-height:220px;align-items:center}
+.eye{width:20vw;max-width:170px;height:100%;background:var(--c);border-radius:35%;transition:.25s}
+.blink .eye{height:8%}
+.happy .eye{height:45%;border-radius:100% 100% 15% 15%}
+.sad .eye{height:55%;border-radius:20% 20% 60% 60%}
+.angry .eye{clip-path:polygon(0 0,100% 40%,100% 100%,0 100%);background:#ff7a6b}
+.angry .eye+.eye{clip-path:polygon(0 40%,100% 0,100% 100%,0 100%)}
+.love .eye{background:#ff7ab8;border-radius:50%}
+.surprised .eye{border-radius:50%;transform:scale(1.15)}
+.sleep .eye{height:5%;opacity:.5}
+.think .eye{height:60%;transform:translateY(-30%)}
+.listen .eye{transform:scale(1.08)}
+.speak .eye{animation:talk .4s infinite alternate}
+@keyframes talk{to{transform:scaleY(.85)}}
+#timer{font-size:48px;min-height:1em}
+#say{max-width:36em;padding:0 16px;min-height:3em}
+button,input,textarea{font:inherit;background:#000;color:#cfe;border:1px solid #366;border-radius:8px;padding:8px 14px}
+details{font-size:15px;position:fixed;top:12px;right:12px;background:#000;text-align:right}
+summary{cursor:pointer}
+#mouth{width:110px;height:36px;border-bottom:9px solid var(--c);border-radius:0 0 50% 50%;transition:.25s}
+.sad~#mouth{border-bottom:0;border-top:9px solid var(--c);border-radius:50% 50% 0 0}
+.angry~#mouth{width:80px;height:0;border-color:#ff7a6b}
+.surprised~#mouth{width:40px;height:40px;border:9px solid var(--c);border-radius:50%}
+.speak~#mouth{width:60px;height:24px;background:var(--c);border-radius:50%;animation:talk .25s infinite alternate}
+.sleep~#mouth,.think~#mouth{width:50px;height:0}
+#panel{position:fixed;inset:5vh 5vw;background:#000;border:1px solid #366;border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px;z-index:2}
+#panel[hidden]{display:none}
+#panel iframe,#panel pre{flex:1;min-height:0;margin:0;border:0;background:#fff;color:#000}
+#panel pre{overflow:auto;text-align:left;padding:8px;font-size:14px}
+#status{position:fixed;bottom:8px;left:8px;right:8px;font-size:13px;opacity:.6}
+body{height:100dvh;overflow:hidden}
+#ask{position:fixed;inset:auto 16px 40px;background:#000;border:1px solid #366;border-radius:12px;padding:14px;z-index:3}
+details[open]{max-height:90vh;overflow:auto}
+details{left:0;right:auto;top:0;text-align:left;padding:12px}
+details[open]{width:300px;height:100dvh;max-height:100dvh;box-sizing:border-box;border-right:1px solid #366;overflow:auto;z-index:4}
+details input:not([type]),details input[type=password],details textarea{width:100%;box-sizing:border-box;margin:8px 0}
+h3{margin:16px 0 4px}
+#support{left:auto;right:12px}
+.glitch .eye{background:#b6f;border-radius:0;animation:gl .15s infinite}
+@keyframes gl{50%{transform:translateX(8px) skewX(12deg)}}
+.evil .eye{background:#f33;clip-path:polygon(0 0,100% 55%,90% 100%,10% 100%)}
+.evil .eye+.eye{clip-path:polygon(0 55%,100% 0,90% 100%,10% 100%)}
+.acc .eye{box-shadow:0 0 50px var(--c)}
+.acc #face{border-top:12px solid #a4f;border-radius:50% 50% 0 0;padding:30px 30px 0}
+#face{transition:translate .2s}
+</style>
+</head>
+<body>
+<div id="face"><div class="eye"></div><div class="eye"></div></div>
+<div id="mouth"></div>
+<div id="say">Tap or click once to wake me up.</div>
+<div id="timer"></div>
+<div id="panel" hidden><div><button id="copy">Copy code</button> <button id="shut">Close</button></div><iframe id="game" sandbox="allow-scripts" title="Your game"></iframe><pre id="code"></pre></div>
+<div id="ask" hidden><p>Start focus mode? I cannot close your apps or tabs on a phone. I can fill the screen, keep it on, and call you back to studying.</p><button id="yes">Yes</button> <button id="no">No</button></div>
+<a id="support" target="_blank" rel="noopener" hidden>Support me</a>
+<div id="status">Version 11. Mic not started.</div>
+<details><summary>☰ Menu</summary>
+<h3>Feature Shop</h3>
+<div class="item" data-i="memory">Unlimited Memory Brain, $3.99 </div>
+<div class="item" data-i="emotes">Emote and Touch Pack, $2.99 </div>
+<div class="item" data-i="acc">Neon Aura Pack, $2.99 </div>
+<p>Study Lock and VIP Pass: coming soon.</p>
+<h3>License key</h3>
+<input id="license" placeholder="Paste your key"><button id="redeem">Unlock</button>
+<div id="shopmsg"></div>
+<h3>Memory Vault</h3><div id="vault"></div>
+<h3>Settings and study blocker</h3>
+<input id="key" type="password" placeholder="Optional: your own Gemini key (needed for games)">
+<textarea id="sites" rows="4">youtube.com, instagram.com, tiktok.com, facebook.com, poki.com</textarea>
+<label>Robot name <input id="name" value="DeskBot" maxlength="20"></label>
+<label>Eye colour <input id="color" type="color" value="#6ff0e0"></label>
+<label>Study minutes <input id="mins" type="number" min="1" max="180" value="25"></label>
+<label>Talking speed <input id="rate" type="range" min="0.8" max="1.6" step="0.1" value="1"></label>
+<label>Voice <select id="voice"><option value="on">On</option><option value="off">Off, text only</option></select></label>
+<button id="reset">Reset settings</button> <button id="forget">Forget me</button>
+<div id="ext">Tab blocker not detected.</div>
+</details>
+<script>
+const $ = id => document.getElementById(id);
+let mood = '', busy = '', listening = false, speaking = false, end = 0, rec, history = [];
+const SUPPORT = '';   // put your payment or contact link between the quotes
+if (SUPPORT) { $('support').href = SUPPORT; $('support').hidden = false; }
+const colour = () => document.documentElement.style.setProperty('--c', $('color').value);
+const saved = ['key','sites','name','color','mins','rate','voice'];
+$('reset').onclick = () => { try { saved.filter(id => id !== 'key').forEach(id => localStorage.removeItem(id)); } catch {} location.reload(); };
+for (const id of saved) {
+  try { $(id).value = localStorage.getItem(id) || $(id).value; } catch {}
+  $(id).oninput = () => { try { localStorage.setItem(id, $(id).value); } catch {} colour(); };
+}
+colour();
+const face = c => $('face').className = c;
+const show = () => face(busy || mood);
+function setMood(m) {
+  mood = m; show();
+  if (m && m !== 'sleep') setTimeout(() => { if (mood === m) { mood = ''; show(); } }, 6000);
+}
+setInterval(() => { if (!busy && !mood) { face('blink'); setTimeout(show, 150); } }, 4000);
+
+// Messages to the Chrome extension
+function blocker(action, minutes = 0) {
+  const sites = $('sites').value.split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
+  window.postMessage({ deskbot: true, action, sites, until: Date.now() + minutes * 60000 }, location.origin);
+}
+setTimeout(() => { if (document.documentElement.dataset.ext) $('ext').textContent = 'Tab blocker connected.';
+  else if (matchMedia('(pointer: coarse)').matches) $('ext').textContent = 'Phones use focus mode, which starts with the timer.'; }, 800);
+
+function say(text) {
+  $('say').textContent = text;
+  speaking = true; rec?.abort();
+  busy = 'speak'; show();
+  const u = new SpeechSynthesisUtterance(text);
+  let finished = false;
+  const done = () => { if (finished) return; finished = true; clearTimeout(guard); speaking = false; busy = ''; show(); listen(); };
+  const guard = setTimeout(done, 3000 + text.length * 100);   // in case the browser never says it finished
+  u.onend = u.onerror = done;
+  u.rate = +$('rate').value;
+  if ($('voice').value === 'off') setTimeout(done, 1200); else speechSynthesis.speak(u);
+}
+
+function startTimer(min) {
+  end = Date.now() + min * 60000;
+  blocker('focus', min);
+  if (phone) $('ask').hidden = false;
+}
+const phone = matchMedia('(pointer: coarse)').matches;
+let focusing = false, lock;
+async function keepAwake() { try { lock = await navigator.wakeLock?.request('screen'); } catch {} }
+$('no').onclick = () => { $('ask').hidden = true; };
+$('yes').onclick = () => {
+  $('ask').hidden = true; focusing = true; keepAwake();
+  document.documentElement.requestFullscreen?.().catch(() => {});
+};
+function endFocus() {
+  focusing = false; $('ask').hidden = true; lock?.release?.(); lock = null;
+  if (document.fullscreenElement) document.exitFullscreen();
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return;
+  if (focusing && end) { keepAwake(); setMood('sad'); say('Welcome back. Let us keep studying.'); }
+  else listen();
+});
+function stopTimer() { endFocus(); end = 0; $('timer').textContent = ''; blocker('stop'); }
+setInterval(() => {
+  if (!end) return;
+  const s = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+  $('timer').textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  if (!s) { stopTimer(); setMood('happy'); say('Time is up. Great work!'); }
+}, 500);
+
+// Memory stays in this browser, so it survives a refresh
+let memory = { name: '', facts: [] };
+try { memory = { ...memory, ...JSON.parse(localStorage.getItem('memory')) }; } catch {}
+const keep = () => { try { localStorage.setItem('memory', JSON.stringify(memory)); } catch {} };
+const addFact = f => {
+  if (!f || memory.facts.includes(f)) return true;
+  if (memory.facts.length >= (has('memory') ? 500 : 3)) return false;
+  memory.facts = [...memory.facts, f]; keep(); vault(); return true;
+};
+function forget() { memory = { name: '', facts: [] }; history = []; keep(); vault(); }
+$('forget').onclick = () => { forget(); $('say').textContent = 'I forgot what you told me.'; };
+
+function openPanel(code) {
+  const isPage = /<(!doctype|html|canvas|script|body)/i.test(code);
+  $('code').textContent = code;
+  $('code').hidden = isPage; $('game').hidden = !isPage;
+  $('game').srcdoc = isPage ? code : '';
+  $('panel').hidden = false;
+  if (isPage) $('game').focus();
+}
+function closePanel() { $('panel').hidden = true; $('game').srcdoc = ''; }
+$('shut').onclick = closePanel;
+$('copy').onclick = () => navigator.clipboard.writeText($('code').textContent);
+
+async function command(text) {
+  let t = text.toLowerCase();
+  const me = text.match(/\bmy name is ([\p{L}'-]+(?: (?!and\b)[\p{L}'-]+)?)/iu);
+  if (me && !/\bwhat\b/.test(t)) { memory.name = me[1]; keep(); setMood('happy'); return say(`Nice to meet you, ${memory.name}. I will remember that.`); }
+  if (/what('s| is) my name|do you (know|remember) my name/.test(t)) return say(memory.name ? `Your name is ${memory.name}.` : 'You have not told me your name yet.');
+  const fact = text.match(/^(?:please )?remember (?:that )?(.+)/i);
+  if (fact) { return say(addFact(fact[1]) ? 'Okay, I will remember that.' : 'My three free memory slots are full.'); }
+  if (/forget (everything|me|my name)/.test(t)) { forget(); return say('Done. I forgot it.'); }
+  if (!$('panel').hidden && /(close|exit|stop).*(game|code|window|panel)/.test(t)) { closePanel(); return say('Closed.'); }
+  if (/\b(make|build|create|write|code)\b/.test(t)) t = '';   // let the AI handle creative requests
+  if (/(stop|cancel).*(timer|study|focus)/.test(t)) { stopTimer(); return say('Timer stopped.'); }
+  if (/(start|set).*timer|timer for|(study|focus) for \d+/.test(t)) {
+    const min = Math.min(180, +(t.match(/\d+/) || [$('mins').value])[0] || 25);
+    startTimer(min); setMood('happy'); return say(`Focus time: ${min} minutes.`);
+  }
+  if (/close.*(distraction|youtube|game|tabs)/.test(t)) {
+    if (phone) return say('On a phone I cannot close tabs or apps. Please close them yourself, or use your phone focus settings.'); blocker('close'); return say(document.documentElement.dataset.ext ? 'Closing your listed sites.' : 'Install my tab blocker first.'); }
+  if (/go to sleep/.test(t)) { setMood('sleep'); return; }
+  if (/wake up/.test(t)) { setMood('happy'); return say('I am awake!'); }
+  if (/^(hi|hello|hey)( there| robot| deskbot| desk bot)?[.!?]*$/.test(t)) { setMood('happy'); return say('Hey there! What can I help you with?'); }
+  if (/what('s| is)? (the )?time|what time is it/.test(t)) return say('It is ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + '.');
+  if (/what('s| is)? (the date|today's date)|what day is/.test(t)) return say('Today is ' + new Date().toDateString() + '.');
+  if (/^(thanks|thank you)/.test(t)) { setMood('love'); return say('You are welcome!'); }
+
+  busy = 'think'; show(); speaking = true; rec?.abort();
+  $('say').textContent = 'You said: ' + text + '. Thinking...';
+  history.push({ role: 'user', parts: [{ text }] });
+  history = history.slice(-7);
+  try {
+    const body = JSON.stringify({
+      systemInstruction: { parts: [{ text: 'You are ' + $('name').value + ', a cheerful personal assistant who helps with anything: study, coding, games, writing, planning and daily questions. Reply as JSON {"say": string, "mood": "happy|sad|angry|love|surprised|none", "code": string}. say is spoken aloud: answer directly in 1 or 2 short sentences. code is empty unless asked for a game, app or program; for a game or app give one complete self-contained HTML file with keyboard and mouse controls. When quizzing, ask one question at a time. Also return "remember": a short new lasting fact about the user, or an empty string. What you know about the user: ' + JSON.stringify(memory) }] },
+      contents: history,
+      generationConfig: { responseMimeType: 'application/json' }
+    });
+    const raw = await askAI(body);
+    const x = JSON.parse(raw);
+    history.push({ role: 'model', parts: [{ text: raw }] });
+    setMood(x.mood === 'none' ? '' : x.mood);
+    addFact(x.remember);
+    if (x.code) openPanel(x.code);
+    say(x.say);
+  } catch (e) {
+    console.warn(e);
+    history.pop(); setMood('sad');
+    say(e.status === 429 ? 'I have used up my free thinking for now. Try again later.'
+      : [400, 401, 403].includes(e.status) ? 'Please check the key in Settings.'
+      : 'My brain is busy right now. Ask me again in a minute.');
+  }
+}
+
+// Ask one model. If it is slow or fails, also ask a second and use whichever answers
+function askAI(body) {
+  if (!$('key').value) return fetch('/.netlify/functions/chat', {
+    method: 'POST', body: JSON.stringify({ contents: history, about: JSON.stringify(memory) }), signal: AbortSignal.timeout(10000)
+  }).then(r => { if (!r.ok) throw Object.assign(new Error('chat'), { status: r.status }); return r.text(); });
+  const big = /\b(make|build|create|code|game)\b/i.test(history.at(-1).parts[0].text);
+  const models = big ? ['gemini-flash-latest', 'gemini-3.5-flash-lite'] : ['gemini-3.5-flash-lite', 'gemini-flash-latest'];
+  const began = Date.now();
+  const call = async model => {
+    const req = JSON.parse(body);
+    // Less thinking means quicker chat answers. Building games keeps the default.
+    if (!big) req.generationConfig.thinkingConfig = { thinkingLevel: model.includes('lite') ? 'minimal' : 'low' };
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: 'POST', body: JSON.stringify(req), signal: AbortSignal.timeout(big ? 60000 : 9000),
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': $('key').value.trim() }
+    });
+    if (!r.ok) throw Object.assign(new Error('HTTP ' + r.status), { status: r.status });
+    return (await r.json()).candidates[0].content.parts.map(p => p.text || '').join('');
+  };
+  return new Promise((ok, fail) => {
+    let failed = 0, backup = false, timer;
+    const run = model => call(model).then(
+      text => { clearTimeout(timer); $('status').textContent = `AI took ${((Date.now() - began) / 1000).toFixed(1)}s`; ok(text); },
+      e => {
+        if ([400, 401, 403].includes(e.status) || ++failed === 2) { clearTimeout(timer); fail(e); }
+        else if (!backup) second();
+      });
+    const second = () => { backup = true; clearTimeout(timer); run(models[1]); };
+    timer = setTimeout(second, big ? 20000 : 1800);
+    run(models[0]);
+  });
+}
+
+function listen() {
+  if (!listening || speaking) return;
+  try { rec.start(); busy = 'listen'; show(); } catch {}
+}
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+if (SR) {
+  rec = new SR(); rec.lang = 'en-US'; rec.interimResults = true;
+  rec.onresult = e => { speaking = false; busy = ''; const r = e.results[e.results.length - 1];
+    $('say').textContent = 'You said: ' + r[0].transcript;
+    if (r.isFinal) command(r[0].transcript); };
+  rec.onerror = e => { if (e.error === 'network') $('say').textContent = 'I cannot reach the speech service. Check your internet, and use Chrome or Edge.'; if (e.error === 'audio-capture') $('say').textContent = 'I cannot find a microphone.'; if (e.error === 'not-allowed') { listening = false; $('say').textContent = 'The microphone is blocked. Click the icon beside the web address, set Microphone to Allow, then reload.'; } };
+  const steps = [];
+  const note = x => { if (steps.at(-1) !== x) steps.push(x); $('status').textContent = 'Version 11: ' + steps.slice(-5).join(' > '); };
+  rec.onstart = () => note('started');
+  rec.onaudiostart = () => note('mic on');
+  rec.onsoundstart = () => note('sound heard');
+  rec.onspeechstart = () => note('speech heard');
+  rec.addEventListener?.('result', () => note('words received'));
+  rec.addEventListener?.('error', e => { if (e.error !== 'aborted') note('error: ' + e.error); });
+  rec.onend = () => { if (!speaking) { busy = ''; show(); setTimeout(listen, 300); } };
+} else {
+  $('say').textContent = 'Please open me in Chrome or Edge so I can hear you.';
+}
+// Browsers need one click before a page may talk, then it stays on by itself
+function wake() {
+  if (listening || !SR) return;
+  listening = true;
+  speechSynthesis.speak(new SpeechSynthesisUtterance(''));
+  $('say').textContent = location.protocol === 'file:' ? 'Open my website link instead of this file, or the browser will keep asking for the microphone.' : 'I am listening.';
+  listen();
+}
+document.addEventListener('click', wake);
+document.addEventListener('keydown', wake);
+
+// Shop. Paste your Gumroad product links here
+const SHOP = { memory: '', emotes: '', acc: '' };
+let owned = [], trial = [];
+try { owned = JSON.parse(localStorage.getItem('owned')) || []; } catch {}
+function has(i) { return owned.includes(i) || trial.includes(i); }
+function vault() { $('vault').textContent = [memory.name && 'Name: ' + memory.name, ...memory.facts].filter(Boolean).join(' · ') || 'Nothing saved yet.'; }
+const skin = () => document.body.classList.toggle('acc', has('acc'));
+async function redeem(key) {
+  try {
+    const { items } = await (await fetch('/.netlify/functions/unlock', { method: 'POST', body: JSON.stringify({ key }) })).json();
+    owned = [...new Set([...owned, ...items])];
+    localStorage.setItem('owned', JSON.stringify(owned)); skin();
+    $('shopmsg').textContent = items.length ? 'Unlocked!' : 'That key did not work.';
+  } catch { $('shopmsg').textContent = 'Could not check the key. Try again.'; }
+}
+$('redeem').onclick = () => redeem($('license').value);
+const admin = new URLSearchParams(location.search).get('admin');
+if (admin) { redeem(admin); window.history.replaceState(null, '', location.pathname); }
+document.querySelectorAll('.item').forEach(el => {
+  const i = el.dataset.i, try10 = document.createElement('button'), buy = document.createElement('a');
+  try10.textContent = 'Preview (10s)'; buy.textContent = ' Buy'; buy.target = '_blank'; buy.style.color = 'var(--c)';
+  if (SHOP[i]) buy.href = SHOP[i]; else buy.textContent = ' Coming soon';
+  try10.onclick = () => {
+    trial.push(i); skin(); if (i === 'emotes') setMood('glitch');
+    setTimeout(() => { trial = trial.filter(x => x !== i); skin(); say('Hey, give those back...'); }, 10000);
+  };
+  el.append(try10, buy);
+});
+vault(); skin();
+
+// Touch reactions (emote pack), eye following and sleepiness
+const LINES = { poke: ['Stop poking me.', 'Do that again and I sulk.', 'Ow. My feelings.'], tickle: ['Hehe, stop it!', 'I am not laughing. Hehe.'], pat: ['Fine. That is nice.', 'Do not tell anyone I liked that.'] };
+let last = 0, moved = 0, idle;
+function react(kind, look) {
+  if (!has('emotes') || speaking || Date.now() - last < 4000) return;
+  last = Date.now(); setMood(look); say(LINES[kind][Math.floor(Math.random() * LINES[kind].length)]);
+}
+$('face').onclick = e => { if (e.detail >= 3) react('poke', 'evil'); };
+let hover;
+$('face').onmouseenter = () => { hover = setTimeout(() => react('pat', 'love'), 1500); };
+$('face').onmouseleave = () => { clearTimeout(hover); moved = 0; };
+$('face').onmousemove = e => { moved += Math.abs(e.movementX); if (moved > 1500) { moved = 0; react('tickle', 'glitch'); } };
+function awake() {
+  clearTimeout(idle); if (mood === 'sleep') { mood = ''; show(); }
+  idle = setTimeout(() => setMood('sleep'), 180000);
+}
+document.addEventListener('pointermove', e => { awake(); $('face').style.translate = `${(e.clientX / innerWidth - .5) * 30}px ${(e.clientY / innerHeight - .5) * 20}px`; });
+document.addEventListener('keydown', awake);
+awake();
+</script>
+</body>
+</html>
