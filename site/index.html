@@ -49,7 +49,7 @@ details[open]{width:300px;height:100dvh;max-height:100dvh;box-sizing:border-box;
 details input:not([type]),details input[type=password],details textarea{width:100%;box-sizing:border-box;margin:8px 0}
 h3{margin:16px 0 4px}
 .item::after{content:attr(data-state);display:block;margin-bottom:8px}
-#support{left:auto;right:12px}
+#support{left:auto;right:12px;top:64px}
 .glitch .eye{background:#b6f;border-radius:0;animation:gl .15s infinite}
 @keyframes gl{50%{transform:translateX(8px) skewX(12deg)}}
 .evil .eye{background:#f33;clip-path:polygon(0 0,100% 55%,90% 100%,10% 100%)}
@@ -68,6 +68,9 @@ h3{margin:16px 0 4px}
 @keyframes hop{to{translate:0 -18px}}
 .angry~#mouth{border-color:#ff7a6b}
 #face{touch-action:none;user-select:none;cursor:pointer}
+#bar{position:fixed;top:10px;right:10px;left:110px;text-align:right;font-size:14px;z-index:2}
+#bar button,#bar select{font-size:14px;padding:4px 8px}
+.tired .eye,body.late #face:is([class=""],.listen) .eye{height:40%;border-radius:20% 20% 50% 50%}
 </style>
 </head>
 <body>
@@ -78,17 +81,10 @@ h3{margin:16px 0 4px}
 <div id="panel" hidden><div><button id="copy">Copy code</button> <button id="shut">Close</button></div><iframe id="game" sandbox="allow-scripts" title="Your game"></iframe><pre id="code"></pre></div>
 <div id="ask" hidden><p>Start focus mode? I cannot close your apps or tabs on a phone. I can fill the screen, keep it on, and call you back to studying.</p><button id="yes">Yes</button> <button id="no">No</button></div>
 <a id="support" target="_blank" rel="noopener" hidden>Support me</a>
-<div id="status">Version 14. Mic not started.</div>
+<div id="bar"><span id="badge"></span> <button id="pop">Pop Out Buddy</button> <button id="receipt">Print Study Receipt</button> <button id="coffee">☕ Iced coffee</button> <select id="sound"><option value="off">Sound off</option><option value="rain">Soft rain</option><option value="thunder">Midnight thunder</option><option value="hum">Cyberpunk hum</option></select></div>
+<div id="status">Version 17. Mic not started.</div>
 <details><summary>☰ Menu</summary>
-<h3>Feature Shop</h3>
-<div class="item" data-i="memory">Unlimited Memory Brain, $3.99 </div>
-<div class="item" data-i="emotes">Rare Emote Pack, $2.99 </div>
-<div class="item" data-i="acc">Neon Aura Pack, $2.99 </div>
-<p>Study Lock and VIP Pass: coming soon.</p>
-<button id="relock">Lock shop again on this device</button>
-<h3>License key</h3>
-<input id="license" placeholder="Paste your key"><button id="redeem">Unlock</button>
-<div id="shopmsg"></div>
+<label><input id="aura" type="checkbox"> Neon aura</label>
 <h3>Memory Vault</h3><div id="vault"></div>
 <h3>Settings and study blocker</h3>
 <input id="key" type="password" placeholder="Optional: your own Gemini key (needed for games)">
@@ -144,7 +140,9 @@ function say(text) {
   if ($('voice').value === 'off') setTimeout(done, 1200); else speechSynthesis.speak(u);
 }
 
+let sessionMin = 0;
 function startTimer(min) {
+  sessionMin = min;
   end = Date.now() + min * 60000;
   blocker('focus', min);
   if (phone) $('ask').hidden = false;
@@ -171,7 +169,7 @@ setInterval(() => {
   if (!end) return;
   const s = Math.max(0, Math.ceil((end - Date.now()) / 1000));
   $('timer').textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
-  if (!s) { stopTimer(); setMood('happy'); say('Time is up. Great work!'); }
+  if (!s) { finishSession(sessionMin); stopTimer(); setMood('happy'); say('Time is up. Great work!'); }
 }, 500);
 
 // Memory stays in this browser, so it survives a refresh
@@ -205,7 +203,7 @@ async function command(text) {
   if (me && !/\bwhat\b/.test(t)) { memory.name = me[1]; keep(); setMood('happy'); return say(`Nice to meet you, ${memory.name}. I will remember that.`); }
   if (/what('s| is) my name|do you (know|remember) my name/.test(t)) return say(memory.name ? `Your name is ${memory.name}.` : 'You have not told me your name yet.');
   const fact = text.match(/^(?:(?:can|could|will) you )?(?:please )?remember (?:that )?(.+)/i);
-  if (fact) { return say(addFact(fact[1]) ? 'Okay, I will remember that.' : 'My three free memory slots are full.'); }
+  if (fact) { return say(addFact(fact[1]) ? 'Okay, I will remember that.' : 'My three free memory slots are full. Press the Shop button to get more.'); }
   if (/forget (everything|me|my name)/.test(t)) { forget(); return say('Done. I forgot it.'); }
   if (!$('panel').hidden && /(close|exit|stop).*(game|code|window|panel)/.test(t)) { closePanel(); return say('Closed.'); }
   if (/\b(make|build|create|write|code)\b/.test(t)) t = '';   // let the AI handle creative requests
@@ -229,7 +227,7 @@ async function command(text) {
   history = history.slice(-7);
   try {
     const body = JSON.stringify({
-      systemInstruction: { parts: [{ text: 'You are ' + $('name').value + ', a cheerful personal assistant who helps with anything: study, coding, games, writing, planning and daily questions. Reply as JSON {"say": string, "mood": "happy|sad|angry|love|surprised|blush|smug|annoyed|cry|wink|dizzy|excited|none", "code": string}. say is spoken aloud: answer directly in 1 or 2 short sentences. code is empty unless asked for a game, app or program; for a game or app give one complete self-contained HTML file with keyboard and mouse controls. When quizzing, ask one question at a time. Also return "remember": a short new lasting fact about the user, or an empty string. What you know about the user: ' + JSON.stringify(known()) }] },
+      systemInstruction: { parts: [{ text: 'You are ' + $('name').value + ', an emo robot. Friendship level ' + bondLevel() + ' of 10: at 1-2 be cold and sarcastic, at 3-4 warming up, at 5+ a protective tsundere friend. You are a personal assistant who helps with anything: study, coding, games, writing, planning and daily questions. Reply as JSON {"say": string, "mood": "happy|sad|angry|love|surprised|blush|smug|annoyed|cry|wink|dizzy|excited|none", "code": string}. say is spoken aloud: answer directly in 1 or 2 short sentences. code is empty unless asked for a game, app or program; for a game or app give one complete self-contained HTML file with keyboard and mouse controls. When quizzing, ask one question at a time. Also return "remember": a short new lasting fact about the user, or an empty string. What you know about the user: ' + JSON.stringify(known()) }] },
       contents: history,
       generationConfig: { responseMimeType: 'application/json' }
     });
@@ -252,7 +250,7 @@ async function command(text) {
 // Ask one model. If it is slow or fails, also ask a second and use whichever answers
 function askAI(body) {
   if (!$('key').value) return fetch('/.netlify/functions/chat', {
-    method: 'POST', body: JSON.stringify({ contents: history, about: JSON.stringify(known()) }), signal: AbortSignal.timeout(10000)
+    method: 'POST', body: JSON.stringify({ contents: history, about: JSON.stringify(known()), bond: bondLevel() }), signal: AbortSignal.timeout(10000)
   }).then(r => { if (!r.ok) throw Object.assign(new Error('chat'), { status: r.status }); return r.text(); });
   const big = /\b(make|build|create|code|game)\b/i.test(history.at(-1).parts[0].text);
   const models = big ? ['gemini-flash-latest', 'gemini-3.5-flash-lite'] : ['gemini-3.5-flash-lite', 'gemini-flash-latest'];
@@ -294,7 +292,7 @@ if (SR) {
     if (r.isFinal) command(r[0].transcript); };
   rec.onerror = e => { if (e.error === 'network') $('say').textContent = 'I cannot reach the speech service. Check your internet, and use Chrome or Edge.'; if (e.error === 'audio-capture') $('say').textContent = 'I cannot find a microphone.'; if (e.error === 'not-allowed') { listening = false; $('say').textContent = 'The microphone is blocked. Click the icon beside the web address, set Microphone to Allow, then reload.'; } };
   const steps = [];
-  const note = x => { if (steps.at(-1) !== x) steps.push(x); $('status').textContent = 'Version 14: ' + steps.slice(-5).join(' > '); };
+  const note = x => { if (steps.at(-1) !== x) steps.push(x); $('status').textContent = 'Version 17: ' + steps.slice(-5).join(' > '); };
   rec.onstart = () => note('started');
   rec.onaudiostart = () => note('mic on');
   rec.onsoundstart = () => note('sound heard');
@@ -316,45 +314,12 @@ function wake() {
 document.addEventListener('click', wake);
 document.addEventListener('keydown', wake);
 
-// Shop. Paste your Gumroad product links here
-const SHOP = { memory: '', emotes: '', acc: '' };
-let owned = [], trial = [];
-try { owned = JSON.parse(localStorage.getItem('owned')) || []; } catch {}
-function has(i) { return owned.includes(i) || trial.includes(i); }
-function known() { return { name: memory.name, facts: has('memory') ? memory.facts : memory.facts.slice(0, 3) }; }
-function vault() {
-  const k = known();
-  $('vault').textContent = (has('memory') ? 'Unlimited. ' : k.facts.length + ' of 3 free slots used. ') + [k.name && 'Name: ' + k.name, ...k.facts].filter(Boolean).join(' · ');
-}
-const skin = () => {
-  vault();
-  document.body.classList.toggle('acc', has('acc'));
-  document.querySelectorAll('.item').forEach(el => el.dataset.state = owned.includes(el.dataset.i) ? ' ✅ Unlocked on this device' : ' 🔒 Locked');
-};
-$('relock').onclick = () => { owned = []; trial = []; try { localStorage.removeItem('owned'); } catch {} skin(); $('shopmsg').textContent = 'Locked again.'; };
-async function redeem(key) {
-  try {
-    const { items } = await (await fetch('/.netlify/functions/unlock', { method: 'POST', body: JSON.stringify({ key }) })).json();
-    owned = [...new Set([...owned, ...items])];
-    localStorage.setItem('owned', JSON.stringify(owned)); skin();
-    $('shopmsg').textContent = items.length ? 'Unlocked!' : 'That key did not work.';
-  } catch { $('shopmsg').textContent = 'Could not check the key. Try again.'; }
-}
-$('redeem').onclick = () => redeem($('license').value);
-const admin = new URLSearchParams(location.search).get('admin');
-if (admin) { redeem(admin); window.history.replaceState(null, '', location.pathname); }
-document.querySelectorAll('.item').forEach(el => {
-  const i = el.dataset.i, try10 = document.createElement('button'), buy = document.createElement('a');
-  try10.textContent = 'Preview (10s)'; buy.textContent = ' Buy'; buy.target = '_blank'; buy.style.color = 'var(--c)';
-  if (SHOP[i]) buy.href = SHOP[i]; else buy.textContent = ' Coming soon';
-  try10.onclick = () => {
-    trial.push(i); skin(); if (i === 'emotes') setMood('glitch');
-    setTimeout(() => { trial = trial.filter(x => x !== i); skin(); say('Hey, give those back...'); }, 10000);
-  };
-  el.append(try10, buy);
-});
-vault(); skin();
-
+// Everything is free
+const has = () => true;
+const known = () => memory;
+function vault() { $('vault').textContent = [memory.name && 'Name: ' + memory.name, ...memory.facts].filter(Boolean).join(' · ') || 'Nothing saved yet.'; }
+vault();
+$('aura').onchange = () => document.body.classList.toggle('acc', $('aura').checked);
 // Touch reactions (emote pack), eye following and sleepiness
 const LINES = {
   poke: ['Stop poking me.', 'Do that again and I sulk.', 'Ow. My feelings.', 'Personal space, please.'],
@@ -403,5 +368,7 @@ document.addEventListener('pointermove', e => { awake(); $('face').style.transla
 document.addEventListener('keydown', awake);
 awake();
 </script>
+<script src="localReactions.js"></script>
+<script src="features.js"></script>
 </body>
 </html>
